@@ -3,6 +3,11 @@ export type ProjectStat = {
   label: string;
 };
 
+export type FlowNode = {
+  label: string;
+  note: string;
+};
+
 export type Project = {
   title: string;
   category: string;
@@ -17,6 +22,8 @@ export type Project = {
   stack: string[];
   url?: string;
   image?: string;
+  /** How the product works end to end, in order. Only facts from the project write-ups. */
+  flow?: FlowNode[];
 };
 
 export type SkillGroup = {
@@ -61,6 +68,13 @@ export const PROJECTS: Project[] = [
       "Playwright",
       "Sentry",
     ],
+    flow: [
+      { label: "Teachers and schools", note: "Next.js 16 app, Server Actions" },
+      { label: "runCommand", note: "write, audit log and email outbox in one transaction" },
+      { label: "PostgreSQL 17 + PostGIS", note: "5 km radius matching, RLS on all 20 tables" },
+      { label: "Gemini 2.5 Flash", note: "summaries of contact-masked chats" },
+      { label: "Resend", note: "emails sent from the outbox" },
+    ],
   },
   {
     title: "ZapFee",
@@ -96,6 +110,14 @@ export const PROJECTS: Project[] = [
       "Tailwind CSS v4",
       "jsPDF",
       "GitHub Actions",
+    ],
+    flow: [
+      { label: "Parents and staff", note: "Next.js 16, edge proxy with MFA" },
+      { label: "Server Actions", note: "role and branch checks" },
+      { label: "GST matrix + ledger", note: "balanced double-entry journals" },
+      { label: "Prisma 7 + PostgreSQL", note: "63 models under RLS" },
+      { label: "Claude Haiku 4.5 vision", note: "reads UPI payment screenshots" },
+      { label: "Razorpay", note: "HMAC-verified webhooks" },
     ],
   },
   {
@@ -134,6 +156,14 @@ export const PROJECTS: Project[] = [
       "Calendly API",
       "Vitest",
     ],
+    flow: [
+      { label: "Leads or CRM", note: "CSV, CRM sync, web widget" },
+      { label: "Sequential dialer", note: "optimistic locking, no Redis" },
+      { label: "Voice engine", note: "ElevenLabs or Fish Audio agents" },
+      { label: "The call", note: "live handoff to a human via FreJun" },
+      { label: "GPT-4o-mini", note: "lead score and follow-up tasks" },
+      { label: "WhatsApp and CRM", note: "follow-ups and signed webhooks" },
+    ],
   },
   {
     title: "Smart Physio",
@@ -167,6 +197,14 @@ export const PROJECTS: Project[] = [
       "Tailwind CSS",
       "Recharts",
       "React PDF",
+    ],
+    flow: [
+      { label: "Clinic staff", note: "four role-based portals" },
+      { label: "Server Actions", note: "requireRole on every write" },
+      { label: "Booking engine", note: "30-minute overlap checks" },
+      { label: "Supabase Postgres", note: "tenant isolation through RLS" },
+      { label: "pay_invoice_due", note: "row-locked atomic payments" },
+      { label: "Private storage", note: "PDF invoices via signed URLs" },
     ],
   },
   {
@@ -202,6 +240,13 @@ export const PROJECTS: Project[] = [
       "WhatsApp Business API",
       "Calendly OAuth",
     ],
+    flow: [
+      { label: "Visitors", note: "web chat widget or WhatsApp" },
+      { label: "Agent runtime", note: "Vercel AI SDK, 5-step tool loop" },
+      { label: "Tools", note: "REST APIs from cURL, Search, Calendly" },
+      { label: "Supabase Realtime", note: "live chat, presence, receipts" },
+      { label: "Operators", note: "take over from the AI at any moment" },
+    ],
   },
   {
     title: "Stonks",
@@ -209,6 +254,7 @@ export const PROJECTS: Project[] = [
     context: "Solo Build",
     icon: "trending_up",
     url: "https://stonks-omega-red.vercel.app/",
+    image: "/assets/project-stonks.png",
     summary:
       "A real-time fintech dashboard featuring a RAG-powered AI assistant for smart mutual fund insights.",
     description:
@@ -231,6 +277,7 @@ export const PROJECTS: Project[] = [
     context: "Solo Build",
     icon: "music_note",
     url: "https://music-maestro-lyart.vercel.app/",
+    image: "/assets/project-music-maestro.png",
     summary:
       "An AI-powered app that turns your mood or prompt into a Spotify playlist automatically.",
     description:
@@ -253,6 +300,7 @@ export const PROJECTS: Project[] = [
     context: "Solo Build",
     icon: "piano",
     url: "https://mix-n-match-ten.vercel.app/",
+    image: "/assets/project-mix-n-match.png",
     summary:
       "An interactive, keyboard-controlled web drum machine and loop station powered by the Web Audio API.",
     description:
@@ -353,3 +401,81 @@ export const SKILL_GROUPS: SkillGroup[] = [
     ],
   },
 ];
+
+export type Milestone = {
+  when: string;
+  title: string;
+  place: string;
+  detail: string;
+  proof?: { label: string; href: string }[];
+};
+
+/** Stored oldest first; the site shows it newest first. */
+export const JOURNEY: Milestone[] = [
+  {
+    when: "2008–2020",
+    title: "Class 10, 94.4%",
+    place: "Deens Academy, Bengaluru",
+    detail: "CBSE, with a certificate of academic excellence.",
+    proof: [
+      { label: "Board results", href: "/assets/Suyash_Agrawal_CBSE_Grade_10_Board_Results.pdf" },
+      { label: "Certificate of merit", href: "/assets/Suyash_Agrawal_Grade_10_Certificate_Of_Merit.pdf" },
+    ],
+  },
+  {
+    when: "Apr–May 2019",
+    title: "First internship: desktop support",
+    place: "StartupB Consultancy Services, Pune",
+    detail: "Fifteen days on computer hardware and Windows and Ubuntu desktop support, during Class 10.",
+    proof: [{ label: "Certificate", href: "/assets/Suyash_Agrawal_StartupB_Internship.pdf" }],
+  },
+  {
+    when: "2020–2022",
+    title: "Class 12, 92.8%",
+    place: "Deens Academy, Bengaluru",
+    detail: "Physics, chemistry, maths and computer science. Graduated with distinction.",
+    proof: [{ label: "Board results", href: "/assets/Suyash_Agrawal_CBSE_Grade_12_Board_Results.pdf" }],
+  },
+  {
+    when: "2022–2026",
+    title: "B.Tech CSE, CGPA 8.52",
+    place: "VIT-AP University, Amaravati",
+    detail: "Computer Science and Engineering (core).",
+    proof: [{ label: "Degree certificate", href: "/assets/Suyash_Agrawal_BTech-CSE.pdf" }],
+  },
+  {
+    when: "Nov 2025",
+    title: "Organised a blood donation camp",
+    place: "Indian Red Cross Society, Vijayawada",
+    detail: "Led a student community drive with the Red Cross.",
+    proof: [{ label: "Appreciation letter", href: "/assets/Blood_Donation_Camp_Appreciation_Letter.pdf" }],
+  },
+  {
+    when: "Jan 2026–now",
+    title: "AI/ML Engineer",
+    place: "Appiness Interactive, Bengaluru",
+    detail: "Agentic workflows and LLM orchestration, on Vola, Saha and Smart Physio.",
+    proof: [{ label: "Certificate", href: "/assets/Suyash_Agrawal_Internship_Completion_Certificate.pdf" }],
+  },
+];
+
+export type Certification = { issuer: string; title: string; detail: string; href: string };
+
+export const CERTIFICATIONS: Certification[] = [
+  { issuer: "Microsoft", title: "Azure AI Fundamentals (AI-900)", detail: "Credential ID d9xp-DwW2", href: "/assets/Microsoft_Azure_AI_Fundamentals.pdf" },
+  { issuer: "AWS Academy", title: "Cloud Architecting", detail: "Amazon Web Services foundations", href: "/assets/AWS_Academy_Cloud_Architecture.pdf" },
+  { issuer: "Google", title: "Project Management Foundations", detail: "Agile and waterfall", href: "/assets/Coursera_Project_Management.pdf" },
+  { issuer: "University of Michigan", title: "Python Programming", detail: "Data structures and algorithms", href: "/assets/Coursera_Python.pdf" },
+  { issuer: "LearnQuest", title: "Object-Oriented Programming with Java", detail: "Software design", href: "/assets/Coursera_OOP.pdf" },
+  { issuer: "University of Illinois", title: "Digital Media & Marketing Strategies", detail: "Analytics and consumer behaviour", href: "/assets/Coursera_Digital_Media_and_Marketing_Stategies.pdf" },
+  { issuer: "Wadhwani Foundation", title: "Employability Skills", detail: "Business and professional skills", href: "/assets/Suyash_Agrawal_Wadhwani_Certificate.pdf" },
+];
+
+export const CONTACT = {
+  email: "dm.suyash.a@gmail.com",
+  phone: "+91 99810 46888",
+  phoneHref: "tel:+919981046888",
+  linkedin: "https://www.linkedin.com/in/suyashagrawal2004/",
+  github: "https://github.com/suyashagrawal2004",
+  resume: "https://drive.google.com/file/d/15tSOsbyGEU08uyMGDqE_t1H5-lu2S_wt/view?usp=drive_link",
+};

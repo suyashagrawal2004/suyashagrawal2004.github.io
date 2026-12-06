@@ -1,47 +1,49 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import { Bricolage_Grotesque, Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import ChatWidget from "@/components/ChatWidget";
 
-const inter = Inter({
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-  variable: "--font-inter",
+  axes: ["opsz"],
+  variable: "--font-bricolage",
 });
 
-const spaceGrotesk = Space_Grotesk({
+const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-space-grotesk",
+  variable: "--font-instrument-sans",
+});
+
+const mono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains",
 });
 
 export const metadata: Metadata = {
-  title: "Suyash's Portfolio",
+  title: "Suyash Agrawal · AI/ML Engineer who ships whole AI products",
   description:
-    "Portfolio of Suyash Agrawal — AI/ML Engineer building production LLM systems, voice AI agents and multi-tenant SaaS.",
+    "Suyash Agrawal is an AI/ML Engineer in Bengaluru who designs, builds and runs production AI products end to end: two live SaaS products built solo, and AI agents in production at Appiness Interactive. Open to full-time roles, contracts and relocation.",
   keywords: [
+    "Suyash Agrawal",
     "AI/ML Engineer",
+    "AI agents",
     "LLM",
-    "AI Agents",
     "Voice AI",
-    "RAG",
     "Next.js",
     "PostgreSQL",
+    "Bengaluru",
     "Portfolio",
-    "Suyash Agrawal",
   ],
   openGraph: {
-    title: "Suyash's Portfolio",
-    description:
-      "Building production-grade LLM systems, voice AI agents and multi-tenant SaaS.",
-    url: "https://portfolio.suyash.ai",
-    siteName: "Suyash Agrawal Portfolio",
+    title: "Suyash Agrawal · AI/ML Engineer",
+    description: "I ship whole AI products, alone. Two live SaaS products built solo, and AI agents in production.",
+    siteName: "Suyash Agrawal",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Suyash's Portfolio",
-    description: "Building production-grade LLM systems, voice AI agents and multi-tenant SaaS.",
+    title: "Suyash Agrawal · AI/ML Engineer",
+    description: "I ship whole AI products, alone.",
   },
 };
 
@@ -51,16 +53,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="default" suppressHydrationWarning>
-      <head>
-        <link
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body
-        className={`${inter.variable} ${spaceGrotesk.variable} antialiased`}
-      >
+    <html lang="en" className={`${bricolage.variable} ${instrumentSans.variable} ${mono.variable}`}>
+      <body>
         {children}
         <ChatWidget />
       </body>

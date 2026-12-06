@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local tooling: impeccable's skill scripts and design mockups.
+    ".claude/**",
+    ".impeccable/**",
   ]),
 ]);
 
