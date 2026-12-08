@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { motion, useMotionValueEvent, useScroll, useTransform, useReducedMotion, AnimatePresence, type MotionValue } from "framer-motion";
 import { DeskScene, PlaneShape } from "@/components/Illustrations";
 import { CERTIFICATIONS, CONTACT, JOURNEY, SKILL_GROUPS } from "@/data/portfolio";
-import { Arch, ArrowIcon, Icon } from "./Chrome";
+import { Arch, ArrowIcon, Icon, usePinned } from "./Chrome";
 
 /* ── the journey's flight: a hand-drawn, uneven route with a loop; the plane flies it as you scroll ── */
 const ROUTE = "M6 62 C 40 72, 62 30, 98 44 C 130 56, 142 80, 172 64 C 202 48, 200 14, 176 14 C 152 14, 154 50, 186 52 C 222 54, 238 22, 270 30 C 298 37, 312 60, 344 42";
@@ -41,8 +41,7 @@ const MILESTONES = [...JOURNEY].reverse();
 /* hold on the newest milestone first, then travel back in time */
 const travelled = (v: number) => Math.min(1, Math.max(0, (v - 0.12) / 0.76));
 
-export function Journey() {
-  const ref = useRef<HTMLElement>(null);
+function JourneyPinned({ section: ref }: { section: React.RefObject<HTMLElement | null> }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
@@ -55,7 +54,6 @@ export function Journey() {
   const travel = useTransform(scrollYProgress, travelled);
 
   return (
-    <section ref={ref} className="journey" id="journey" style={{ height: `${MILESTONES.length * 55 + 60}vh` }}>
       <div className="journey-sticky">
         <div className="journey-head">
           <h2 className="display section-title">The journey <em className="accent">so far</em></h2>
@@ -84,23 +82,35 @@ export function Journey() {
           ))}
         </motion.div>
       </div>
-      <ol className="journey-list">
-        {MILESTONES.map((m) => (
-          <li key={m.title} className="milestone">
-            <p className="milestone-when">{m.when}</p>
-            <h3 className="milestone-title">{m.title}</h3>
-            <p className="milestone-place"><Icon name="pin" className="icon icon-sm" /> {m.place}</p>
-            <p className="milestone-detail">{m.detail}</p>
-            {m.proof && (
-              <ul className="milestone-proof">
-                {m.proof.map((p) => (
-                  <li key={p.href}><a href={p.href} target="_blank" rel="noopener noreferrer"><Icon name="doc" className="icon icon-sm" /> {p.label}</a></li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ol>
+  );
+}
+
+export function Journey() {
+  const ref = useRef<HTMLElement>(null);
+  const pinned = usePinned("(max-width: 860px), (prefers-reduced-motion: reduce)");
+  return (
+    <section ref={ref} className="journey" id="journey" style={{ height: `${MILESTONES.length * 55 + 60}vh` }}>
+      {pinned ? (
+        <JourneyPinned section={ref} />
+      ) : (
+        <ol className="journey-list">
+          {MILESTONES.map((m) => (
+            <li key={m.title} className="milestone">
+              <p className="milestone-when">{m.when}</p>
+              <h3 className="milestone-title">{m.title}</h3>
+              <p className="milestone-place"><Icon name="pin" className="icon icon-sm" /> {m.place}</p>
+              <p className="milestone-detail">{m.detail}</p>
+              {m.proof && (
+                <ul className="milestone-proof">
+                  {m.proof.map((p) => (
+                    <li key={p.href}><a href={p.href} target="_blank" rel="noopener noreferrer"><Icon name="doc" className="icon icon-sm" /> {p.label}</a></li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }
@@ -186,6 +196,7 @@ export function Contact() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const [copied, setCopied] = useState(false);
+  const [draft, setDraft] = useState({ subject: "", body: "" });
   const sent = status === "sent";
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -203,23 +214,18 @@ export function Contact() {
     setErrors(next);
     if (Object.keys(next).length) return;
     setStatus("sending");
+    const subject = `Portfolio: ${reason} from ${name}`;
+    setDraft({ subject, body: `${message}\n\n${name}\n${email}` });
+    // Web3Forms relays the form to the inbox; a static site has no server of its own to send mail.
     try {
-      // Delivered to the inbox by FormSubmit: no account, and no server of my own on a static site.
-      const res = await fetch(`https://formsubmit.co/ajax/${CONTACT.email}`, {
+      const res = await fetch("https://api.web3forms.com/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          name,
-          email,
-          topic: reason,
-          message,
-          _subject: `Portfolio: ${reason} from ${name}`,
-          _template: "table",
-          _captcha: "false",
-        }),
+        body: JSON.stringify({ access_key: CONTACT.web3formsKey, subject, from_name: name, name, email, topic: reason, message }),
+        signal: AbortSignal.timeout(12000),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === "false" || data.success === false) throw new Error("send failed");
+      if (!res.ok || String(data.success) !== "true") throw new Error("send failed");
       setStatus("sent");
     } catch {
       setStatus("failed");
@@ -253,7 +259,7 @@ export function Contact() {
               <motion.div key="sent" className="form-sent" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
                 <svg className="sent-plane" viewBox="-70 -40 140 80" aria-hidden="true"><g transform="rotate(-14)"><PlaneShape /></g></svg>
                 <h3 className="display">Message sent</h3>
-                <p>It&apos;s in my inbox. I&apos;ll reply to the email you gave within a day or two.</p>
+                <p>It&apos;s in my inbox. I&apos;ll reply to the email you gave.</p>
                 <button type="button" className="btn btn-outline-ink" onClick={() => setStatus("idle")}>Write another</button>
               </motion.div>
             ) : (
@@ -280,10 +286,16 @@ export function Contact() {
                 <div className="field">
                   <label htmlFor="c-msg">Message</label>
                   <textarea id="c-msg" name="message" rows={4} placeholder="The role, the team, the problem. Whatever helps." aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? "e-msg" : "h-msg"} />
-                  {errors.message ? <p id="e-msg" className="field-error">{errors.message}</p> : <p id="h-msg" className="field-help">Goes straight to my inbox.</p>}
+                  {errors.message ? <p id="e-msg" className="field-error">{errors.message}</p> : <p id="h-msg" className="field-help">I&apos;ll reply to the email you give above.</p>}
                 </div>
                 {status === "failed" && (
-                  <p className="field-error" role="alert">Couldn&apos;t send that just now. Try again, or write to <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> directly.</p>
+                  <div className="send-failed" role="alert">
+                    <p className="field-error">The form couldn&apos;t send that. Your message is still here: send it from your own email instead.</p>
+                    <p className="send-alt">
+                      <a className="btn btn-outline-ink" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${CONTACT.email}&su=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`} target="_blank" rel="noopener noreferrer">Send with Gmail <ArrowIcon /></a>
+                      <a className="btn btn-outline-ink" href={`mailto:${CONTACT.email}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`}>Open email app</a>
+                    </p>
+                  </div>
                 )}
                 <button type="submit" className="btn btn-citrus btn-lg" disabled={status === "sending"}>{status === "sending" ? "Sending…" : <>Send message <ArrowIcon dir="e" /></>}</button>
               </motion.form>

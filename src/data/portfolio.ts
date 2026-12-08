@@ -254,7 +254,7 @@ export const PROJECTS: Project[] = [
     context: "Solo Build",
     icon: "trending_up",
     url: "https://stonks-omega-red.vercel.app/",
-    image: "/assets/project-stonks.png",
+    image: "/assets/project-stonks.webp",
     summary:
       "A real-time fintech dashboard featuring a RAG-powered AI assistant for smart mutual fund insights.",
     description:
@@ -277,7 +277,7 @@ export const PROJECTS: Project[] = [
     context: "Solo Build",
     icon: "music_note",
     url: "https://music-maestro-lyart.vercel.app/",
-    image: "/assets/project-music-maestro.png",
+    image: "/assets/project-music-maestro.webp",
     summary:
       "An AI-powered app that turns your mood or prompt into a Spotify playlist automatically.",
     description:
@@ -300,7 +300,7 @@ export const PROJECTS: Project[] = [
     context: "Solo Build",
     icon: "piano",
     url: "https://mix-n-match-ten.vercel.app/",
-    image: "/assets/project-mix-n-match.png",
+    image: "/assets/project-mix-n-match.webp",
     summary:
       "An interactive, keyboard-controlled web drum machine and loop station powered by the Web Audio API.",
     description:
@@ -473,6 +473,9 @@ export const CERTIFICATIONS: Certification[] = [
 
 export const CONTACT = {
   email: "dm.suyash.a@gmail.com",
+  // Access key from web3forms.com for the address above. It is meant to be public.
+  // It decides which inbox the contact form delivers to (set in the Web3Forms dashboard).
+  web3formsKey: "ca292789-62fb-422d-8593-cda1576146ef",
   phone: "+91 99810 46888",
   phoneHref: "tel:+919981046888",
   linkedin: "https://www.linkedin.com/in/suyashagrawal2004/",

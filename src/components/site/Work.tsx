@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
 import { PROJECTS, type Project } from "@/data/portfolio";
-import { ArrowIcon } from "./Chrome";
+import { ArrowIcon, usePinned } from "./Chrome";
 
 function isSolo(p: Project) {
   return !p.context?.startsWith("Team");
@@ -56,10 +56,11 @@ const isNumber = (v: string) => /^[\d.,]+\+?$/.test(v.trim());
 
 function Panel({ p }: { p: Project }) {
   const [tab, setTab] = useState<"overview" | "architecture">("overview");
+  const [open, setOpen] = useState(false);
   const stats = (p.stats ?? []).filter((s) => isNumber(s.value));
   const hasFlow = Boolean(p.flow?.length);
   return (
-    <article className="panel">
+    <article className={open ? "panel open" : "panel"}>
       <header className="panel-head">
         <div>
           <h3 className="display panel-title">{p.title}</h3>
@@ -111,6 +112,9 @@ function Panel({ p }: { p: Project }) {
           </dl>
         )}
         <div className="panel-actions">
+          <button type="button" className="panel-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            {open ? "Less" : "More details"}
+          </button>
           <ul className="stack-chips" aria-label="Built with">
             {p.stack.slice(0, 6).map((s) => <li key={s}>{s}</li>)}
           </ul>
@@ -271,8 +275,7 @@ function Leaf({ k, progress }: { k: number; progress: MotionValue<number> }) {
   );
 }
 
-export function Work() {
-  const ref = useRef<HTMLElement>(null);
+function WorkPinned({ section: ref }: { section: React.RefObject<HTMLElement | null> }) {
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const [active, setActive] = useState(0);
   useMotionValueEvent(scrollYProgress, "change", (v) => {
@@ -357,7 +360,7 @@ export function Work() {
       window.removeEventListener("scroll", onScroll);
       window.clearTimeout(idle);
     };
-  }, []);
+  }, [ref]);
 
   /* teleport: riffle through the pages to any project in well under a second */
   const teleport = (i: number) => {
@@ -369,7 +372,6 @@ export function Work() {
   };
 
   return (
-    <section ref={ref} className="work" id="work" style={{ height: `${(N - 1) * SLOT + 100}vh` }}>
       <div className="work-sticky">
         <div className="work-head">
           <h2 className="display section-title">Selected work, <em className="accent">receipts included.</em></h2>
@@ -403,10 +405,22 @@ export function Work() {
         </div>
         <p className="book-hint"><ArrowIcon dir="s" /> Scroll to turn the page, or pick a project from the contents</p>
       </div>
-      {/* small screens and reduced motion: every project, stacked */}
-      <div className="work-stack">
-        {PROJECTS.map((p) => <Panel key={p.title} p={p} />)}
-      </div>
+  );
+}
+
+export function Work() {
+  const ref = useRef<HTMLElement>(null);
+  const pinned = usePinned("(max-width: 980px), (prefers-reduced-motion: reduce)");
+  return (
+    <section ref={ref} className="work" id="work" style={{ height: `${(N - 1) * SLOT + 100}vh` }}>
+      {pinned ? (
+        <WorkPinned section={ref} />
+      ) : (
+        /* small screens and reduced motion: every project, stacked */
+        <div className="work-stack">
+          {PROJECTS.map((p) => <Panel key={p.title} p={p} />)}
+        </div>
+      )}
     </section>
   );
 }
@@ -449,60 +463,77 @@ export function ShortVersion() {
   const block = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const el = stage.current;
+    const a = layerA.current;
+    const b = layerB.current;
+    const line = string.current;
+    const bob = block.current;
+    if (!ref.current || !el || !a || !b || !line || !bob) return;
+
     let raf = 0;
-    let visible = false;
     let clock = 0;      // ms of swing, advances only while the section is on screen
     let last = -1;
     let lastSwing = -1;
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.15 });
-    if (ref.current) io.observe(ref.current);
+    let W = el.clientWidth;
+    let H = el.clientHeight;
     const show = (layer: HTMLDivElement, idx: number) => {
-      layer.querySelectorAll<HTMLElement>(".fact").forEach((el, i) => { el.style.display = i === idx ? "grid" : "none"; });
+      layer.querySelectorAll<HTMLElement>(".fact").forEach((f, i) => { f.style.display = i === idx ? "grid" : "none"; });
+    };
+
+    const draw = () => {
+      if (!W || !H) return;
+      const px = W / 2;
+      const py = -H;
+      const L = 1.85 * H;
+      const small = W < 700;
+      const hw = (small ? 0.44 : 0.34) * W;
+      const clearText = Math.atan(hw / (1.25 * H)) * 1.08;
+      // the block stays on screen at both ends of the swing, on phones too
+      const thetaMax = Math.min(clearText, Math.asin((W / 2 - (small ? 40 : 90)) / L));
+
+      // a real pendulum: slowest at the ends, fastest through the middle, never held anywhere
+      const swing = Math.floor(clock / HALF_MS);
+      const u = clock / HALF_MS - swing;
+      const dir = swing % 2 === 0 ? 1 : -1;
+      const theta = -dir * thetaMax * Math.cos(Math.PI * u);
+
+      if (swing !== lastSwing) {
+        lastSwing = swing;
+        show(a, swing % FACTS.length);
+        show(b, (swing + 1) % FACTS.length);
+      }
+      const bx = px + L * Math.sin(theta);
+      const by = py + L * Math.cos(theta);
+      const x0 = px + (0 - py) * Math.tan(theta);
+      const x1 = px + (H - py) * Math.tan(theta);
+      const left = `polygon(0px 0px, ${x0}px 0px, ${x1}px ${H}px, 0px ${H}px)`;
+      const right = `polygon(${x0}px 0px, ${W}px 0px, ${W}px ${H}px, ${x1}px ${H}px)`;
+      b.style.clipPath = dir > 0 ? left : right;
+      a.style.clipPath = dir > 0 ? right : left;
+      line.setAttribute("x1", String(px));
+      line.setAttribute("y1", String(py));
+      line.setAttribute("x2", String(bx));
+      line.setAttribute("y2", String(by));
+      bob.style.transform = `translate(${bx}px, ${by}px) rotate(${-theta}rad)`;
     };
 
     const tick = (time: number) => {
-      if (last >= 0 && visible) clock += Math.min(64, time - last);
+      if (last >= 0) clock += Math.min(64, time - last);
       last = time;
-      const el = stage.current;
-      if (el && layerA.current && layerB.current && string.current && block.current) {
-        const W = el.clientWidth;
-        const H = el.clientHeight;
-        const px = W / 2;
-        const py = -H;
-        const L = 1.85 * H;
-        const hw = (W < 700 ? 0.44 : 0.34) * W;
-        const clearText = Math.atan(hw / (1.25 * H)) * 1.08;
-        const thetaMax = W < 700 ? clearText : Math.min(clearText, Math.asin((W / 2 - 90) / L));
-
-        // a real pendulum: slowest at the ends, fastest through the middle, never held anywhere
-        const swing = Math.floor(clock / HALF_MS);
-        const u = clock / HALF_MS - swing;
-        const dir = swing % 2 === 0 ? 1 : -1;
-        const theta = -dir * thetaMax * Math.cos(Math.PI * u);
-
-        if (swing !== lastSwing) {
-          lastSwing = swing;
-          show(layerA.current, swing % FACTS.length);
-          show(layerB.current, (swing + 1) % FACTS.length);
-        }
-        const bx = px + L * Math.sin(theta);
-        const by = py + L * Math.cos(theta);
-        const x0 = px + (0 - py) * Math.tan(theta);
-        const x1 = px + (H - py) * Math.tan(theta);
-        const left = `polygon(0px 0px, ${x0}px 0px, ${x1}px ${H}px, 0px ${H}px)`;
-        const right = `polygon(${x0}px 0px, ${W}px 0px, ${W}px ${H}px, ${x1}px ${H}px)`;
-        layerB.current.style.clipPath = dir > 0 ? left : right;
-        layerA.current.style.clipPath = dir > 0 ? right : left;
-        string.current.setAttribute("x1", String(px));
-        string.current.setAttribute("y1", String(py));
-        string.current.setAttribute("x2", String(bx));
-        string.current.setAttribute("y2", String(by));
-        block.current.style.transform = `translate(${bx}px, ${by}px) rotate(${-theta}rad)`;
-      }
+      draw();
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+
+    const ro = new ResizeObserver(() => { W = el.clientWidth; H = el.clientHeight; draw(); });
+    ro.observe(el);
+    const io = new IntersectionObserver(([e]) => {
+      cancelAnimationFrame(raf);
+      last = -1;
+      if (e.isIntersecting) raf = requestAnimationFrame(tick);
+    });
+    io.observe(ref.current);
+    draw();
+    return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); };
   }, []);
 
   return (

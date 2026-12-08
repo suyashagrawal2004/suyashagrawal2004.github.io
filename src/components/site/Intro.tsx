@@ -1,122 +1,104 @@
-"use client";
+/* The opening: SUYASH in forest green on cream, then the camera dives into the crossbar of the A
+   and the page is simply there. About one second.
 
-import { useEffect, useRef, useState } from "react";
+   It is a plain inline script on purpose: it runs as the HTML arrives, without waiting for React and the
+   rest of the JavaScript to download, which on a phone is several seconds of blank screen. */
 
-/* The opening: the page is first seen through the letters of SUYASH,
-   then the camera dives into the crossbar of the A and the page is simply there. ~1.3s. */
+const SCRIPT = `
+(function () {
+  var root = document.documentElement;
+  var wrap = document.getElementById("intro");
+  var back = wrap && wrap.firstElementChild;
+  var c = wrap && wrap.lastElementChild;
+  if (!wrap || !c) return;
+  var done = false;
+  function end() {
+    if (done) return;
+    done = true;
+    wrap.style.display = "none";
+    root.style.overflow = "";
+  }
+  if (!c.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return end();
 
-const WORD = "SUYASH";
-const HOLD = 420;
-const ZOOM = 880;
+  var WORD = "SUYASH", HOLD = 300, ZOOM = 760;
+  var family = getComputedStyle(root).getPropertyValue("--font-bricolage").trim() || "sans-serif";
+  root.style.overflow = "hidden";
+  setTimeout(end, 3000);
+
+  function draw() {
+    if (done) return;
+    var W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    var ctx = c.getContext("2d");
+    c.width = W * dpr;
+    c.height = H * dpr;
+    c.style.width = W + "px";
+    c.style.height = H + "px";
+    ctx.scale(dpr, dpr);
+
+    ctx.font = "800 100px " + family;
+    var fs = Math.min((W * 0.9 * 100) / ctx.measureText(WORD).width, H * 0.42);
+    var font = "800 " + fs + "px " + family;
+    ctx.font = font;
+    ctx.textBaseline = "alphabetic";
+    var m = ctx.measureText(WORD);
+    var x = (W - m.width) / 2, cap = m.actualBoundingBoxAscent, baseline = H / 2 + cap / 2;
+
+    // the A's crossbar is the lowest filled run in its centre column
+    var ax = x + ctx.measureText("SUYA").width - ctx.measureText("A").width / 2;
+    var oy = baseline - cap * 0.3;
+    var probe = document.createElement("canvas");
+    probe.width = 1;
+    probe.height = Math.ceil(H);
+    var pc = probe.getContext("2d", { willReadFrequently: true });
+    pc.font = font;
+    pc.textBaseline = "alphabetic";
+    pc.fillText(WORD, x - Math.round(ax), baseline);
+    var col = pc.getImageData(0, 0, 1, probe.height).data;
+    for (var y = 0, start = -1; y < probe.height; y++) {
+      var on = col[y * 4 + 3] > 140;
+      if (on && start < 0) start = y;
+      if (!on && start >= 0) { oy = (start + y) / 2; start = -1; }
+    }
+
+    // a cream sheet with the word cut out of it, over solid green, so every letter is the same green
+    ctx.fillStyle = "#f2eee3";
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillText(WORD, x, baseline);
+    back.style.opacity = "1";
+    wrap.style.background = "transparent";
+
+    // as the camera goes in, the green clears to show the page
+    back.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { delay: HOLD + ZOOM * 0.45, duration: ZOOM * 0.45, fill: "forwards" }
+    );
+    c.style.transformOrigin = ax + "px " + oy + "px";
+    c.animate(
+      [
+        { transform: "scale(1)", opacity: 1, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+        { transform: "scale(1.05)", opacity: 1, offset: HOLD / (HOLD + ZOOM), easing: "cubic-bezier(0.55, 0, 0.7, 0.15)" },
+        { transform: "scale(80)", opacity: 1, offset: 0.93 },
+        { transform: "scale(100)", opacity: 0 }
+      ],
+      { duration: HOLD + ZOOM, fill: "forwards" }
+    ).onfinish = end;
+  }
+
+  var font = document.fonts ? document.fonts.load("800 100px " + family) : Promise.resolve();
+  var patience = new Promise(function (r) { setTimeout(r, 900); });
+  Promise.race([font, patience]).then(draw, draw).catch(end);
+})();
+`;
 
 export function Intro() {
-  const [done, setDone] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const id = requestAnimationFrame(() => setDone(true));
-      return () => cancelAnimationFrame(id);
-    }
-    let cancelled = false;
-    const prevOverflow = root.style.overflow;
-    root.style.overflow = "hidden";
-
-    const run = async () => {
-      const c = canvas.current;
-      const w = wrap.current;
-      if (!c || !w) return;
-      const W = window.innerWidth;
-      const H = window.innerHeight;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const family = getComputedStyle(root).getPropertyValue("--font-bricolage").trim() || "sans-serif";
-      try {
-        await document.fonts.load(`800 100px ${family}`);
-      } catch {
-        /* fall back to whatever is loaded */
-      }
-      if (cancelled) return;
-
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      c.width = W * dpr;
-      c.height = H * dpr;
-      c.style.width = `${W}px`;
-      c.style.height = `${H}px`;
-      ctx.scale(dpr, dpr);
-
-      // size the word to the screen
-      ctx.font = `800 100px ${family}`;
-      const w100 = ctx.measureText(WORD).width;
-      const fs = Math.min((W * 0.9 * 100) / w100, H * 0.42);
-      ctx.font = `800 ${fs}px ${family}`;
-      ctx.textBaseline = "alphabetic";
-      const m = ctx.measureText(WORD);
-      const x = (W - m.width) / 2;
-      const cap = m.actualBoundingBoxAscent;
-      const baseline = H / 2 + cap / 2;
-
-      // find the A's crossbar: scan the A's centre column for its lowest filled run
-      const aw = ctx.measureText("A").width;
-      const ax = x + ctx.measureText("SUYA").width - aw / 2;
-      const probe = document.createElement("canvas");
-      probe.width = Math.ceil(W);
-      probe.height = Math.ceil(H);
-      const pc = probe.getContext("2d");
-      let oy = baseline - cap * 0.3;
-      if (pc) {
-        pc.font = ctx.font;
-        pc.textBaseline = "alphabetic";
-        pc.fillText(WORD, x, baseline);
-        const col = pc.getImageData(Math.round(ax), 0, 1, Math.ceil(H)).data;
-        let runStart = -1;
-        let last: [number, number] | null = null;
-        for (let y = 0; y < H; y++) {
-          const on = col[y * 4 + 3] > 140;
-          if (on && runStart < 0) runStart = y;
-          if (!on && runStart >= 0) { last = [runStart, y]; runStart = -1; }
-        }
-        if (last) oy = (last[0] + last[1]) / 2;
-      }
-
-      // cream sheet with the word cut out of it
-      ctx.fillStyle = "#f2eee3";
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.fillText(WORD, x, baseline);
-      w.classList.add("ready");
-
-      c.style.transformOrigin = `${ax}px ${oy}px`;
-      const anim = c.animate(
-        [
-          { transform: "scale(1)", opacity: 1, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
-          { transform: "scale(1.05)", opacity: 1, offset: HOLD / (HOLD + ZOOM), easing: "cubic-bezier(0.55, 0, 0.7, 0.15)" },
-          { transform: "scale(80)", opacity: 1, offset: 0.93 },
-          { transform: "scale(100)", opacity: 0 },
-        ],
-        { duration: HOLD + ZOOM, easing: "linear", fill: "forwards" },
-      );
-      await anim.finished.catch(() => undefined);
-      if (!cancelled) setDone(true);
-    };
-
-    run();
-    return () => {
-      cancelled = true;
-      root.style.overflow = prevOverflow;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (done) document.documentElement.style.overflow = "";
-  }, [done]);
-
-  if (done) return null;
   return (
-    <div className="intro" ref={wrap} aria-hidden="true">
-      <canvas ref={canvas} />
-    </div>
+    <>
+      <div className="intro" id="intro" aria-hidden="true" suppressHydrationWarning>
+        <i className="intro-green" suppressHydrationWarning />
+        <canvas suppressHydrationWarning />
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
+    </>
   );
 }

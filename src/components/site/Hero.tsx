@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useMotionValueEvent, useScroll, useSpring, useTransform, AnimatePresence, useReducedMotion } from "framer-motion";
 import { HeroFlight, ReasonArt, type ReasonObject } from "@/components/Illustrations";
-import { Arch, ArrowIcon } from "./Chrome";
+import { Arch, ArrowIcon, usePinned } from "./Chrome";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -218,8 +218,7 @@ function Burst() {
   );
 }
 
-export function WhyHire() {
-  const ref = useRef<HTMLElement>(null);
+function WhyPinned({ section: ref }: { section: React.RefObject<HTMLElement | null> }) {
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const [active, setActive] = useState(0);
@@ -250,8 +249,7 @@ export function WhyHire() {
 
   const r = REASONS[active];
   return (
-    <section ref={ref} className={`why tone-${active}`} id="why" style={{ height: `${REASONS.length * 85 + 15}vh` }}>
-      <div className="why-sticky">
+      <div className={`why-sticky tone-${active}`}>
         <motion.p className="why-ghost display" aria-hidden="true" style={reduce ? undefined : { x: ghostX }}>
           <AnimatePresence mode="wait">
             <motion.span key={active} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -40 }} transition={{ duration: 0.5, ease }}>{r.ghost}</motion.span>
@@ -315,15 +313,27 @@ export function WhyHire() {
           </div>
         </div>
       </div>
-      {/* without pinning (small screens, reduced motion): every reason in order */}
-      <div className="why-list">
-        {REASONS.map((x) => (
-          <div className="why-item" key={x.title}>
-            <div className="why-item-figure"><ReasonArt kind={x.art} className="why-item-art" /></div>
-            <ReasonBody r={x} />
-          </div>
-        ))}
-      </div>
+  );
+}
+
+export function WhyHire() {
+  const ref = useRef<HTMLElement>(null);
+  const pinned = usePinned("(max-width: 860px), (prefers-reduced-motion: reduce)");
+  return (
+    <section ref={ref} className="why" id="why" style={{ height: `${REASONS.length * 85 + 15}vh` }}>
+      {pinned ? (
+        <WhyPinned section={ref} />
+      ) : (
+        /* small screens and reduced motion: every reason in order */
+        <div className="why-list">
+          {REASONS.map((x) => (
+            <div className="why-item" key={x.title}>
+              <div className="why-item-figure"><ReasonArt kind={x.art} className="why-item-art" /></div>
+              <ReasonBody r={x} />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

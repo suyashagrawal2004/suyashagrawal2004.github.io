@@ -1,8 +1,22 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { CONTACT } from "@/data/portfolio";
+
+/* True once we are in the browser on a screen that gets the pinned, scroll-driven version of a section.
+   The server and phones render only the stacked version, so they never pay for the other one. */
+export function usePinned(offQuery: string) {
+  return useSyncExternalStore(
+    (notify) => {
+      const m = window.matchMedia(offQuery);
+      m.addEventListener("change", notify);
+      return () => m.removeEventListener("change", notify);
+    },
+    () => !window.matchMedia(offQuery).matches,
+    () => false,
+  );
+}
 
 /* ── drawn icons: one stroke family, no glyphs ── */
 export function ArrowIcon({ dir = "ne", className = "icon" }: { dir?: "ne" | "e" | "s" | "n"; className?: string }) {
@@ -52,28 +66,15 @@ const LINKS = [
   { href: "#about", label: "About" },
 ];
 
-const DARK = ["hero", "asm", "work", "journey", "about", "contact", "footer"];
-
 export function Nav() {
-  const [scrolled, setScrolled] = useState(false);
-  const [onDark, setOnDark] = useState(true);
   const [current, setCurrent] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
 
+  // the section being read lights its link (once per frame at most)
   useEffect(() => {
-    const on = () => {
-      setScrolled(window.scrollY > 40);
-      // which band is under the menu decides the glass tint and the text colour
-      const probe = 40;
-      const bands = document.querySelectorAll<HTMLElement>("main > section, footer");
-      for (const b of bands) {
-        const r = b.getBoundingClientRect();
-        if (r.top <= probe && r.bottom > probe) {
-          setOnDark(DARK.some((c) => b.classList.contains(c)));
-          break;
-        }
-      }
-      // the section being read lights its link
+    let raf = 0;
+    const read = () => {
+      raf = 0;
       let cur: string | null = null;
       for (const l of LINKS) {
         const el = document.querySelector<HTMLElement>(l.href);
@@ -81,22 +82,30 @@ export function Nav() {
       }
       setCurrent(cur);
     };
+    const on = () => { if (!raf) raf = requestAnimationFrame(read); };
     on();
     window.addEventListener("scroll", on, { passive: true });
     window.addEventListener("resize", on);
-    // images loading later grow the page without a scroll event; re-check when the layout changes
-    const ro = new ResizeObserver(on);
-    ro.observe(document.body);
     return () => {
       window.removeEventListener("scroll", on);
       window.removeEventListener("resize", on);
-      ro.disconnect();
+      cancelAnimationFrame(raf);
     };
+  }, []);
+
+  // looping drawings only run while their section is near the screen
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.target.toggleAttribute("data-off", !e.isIntersecting)),
+      { rootMargin: "20% 0px" },
+    );
+    document.querySelectorAll("main > section").forEach((el) => io.observe(el));
+    return () => io.disconnect();
   }, []);
 
   const lensAt = hover ?? current;
   return (
-    <header className={`nav${scrolled ? " nav-scrolled" : ""} ${onDark ? "nav-dark" : "nav-light"}`}>
+    <header className="nav">
       <a href="#top" className="glass nav-logo" aria-label="Suyash Agrawal, back to top">
         <Wordmark />
       </a>

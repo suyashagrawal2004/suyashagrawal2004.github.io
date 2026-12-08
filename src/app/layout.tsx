@@ -17,6 +17,7 @@ const instrumentSans = Instrument_Sans({
 const mono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -53,7 +54,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${bricolage.variable} ${instrumentSans.variable} ${mono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${bricolage.variable} ${instrumentSans.variable} ${mono.variable}`}>
       <body>
         {children}
         <ChatWidget />
