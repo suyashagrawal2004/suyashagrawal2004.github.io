@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
 import { PROJECTS, type Project } from "@/data/portfolio";
-import { ArrowIcon, usePinned } from "./Chrome";
+import { ArrowIcon, STACK, usePinned } from "./Chrome";
+import { turnTo, usePaging } from "./paging";
 
 function isSolo(p: Project) {
   return !p.context?.startsWith("Team");
@@ -133,26 +134,8 @@ function Panel({ p }: { p: Project }) {
 const N = PROJECTS.length;
 const SLOT = 62;      // vh of scroll the section reserves per page
 const FLIP_MS = 820;  // a whole page, lifted, carried over and laid down
-const ease3 = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const POCKET_MS = 700; // the same on a phone
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-
-/* an eased scroll: the one way the book ever moves. While it runs, `busy` keeps other input out of the way. */
-let busy = false;
-function glide(from: number, to: number, ms: number) {
-  const dur = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms;
-  const root = document.documentElement;
-  root.style.scrollBehavior = "auto";
-  busy = true;
-  let t0 = -1;
-  const step = (t: number) => {
-    if (t0 < 0) t0 = t;
-    const x = dur ? Math.min(1, (t - t0) / dur) : 1;
-    window.scrollTo(0, from + (to - from) * ease3(x));
-    if (x < 1) requestAnimationFrame(step);
-    else { root.style.scrollBehavior = ""; busy = false; }
-  };
-  requestAnimationFrame(step);
-}
 
 function Rows({ p }: { p: Project }) {
   const stats = (p.stats ?? []).filter((s) => isNumber(s.value));
@@ -229,13 +212,15 @@ function RightPage({ p, k }: { p: Project; k: number }) {
    one smooth sheet. The free edge leads the spine a little at mid-turn. Only the page that is turning gets this; at rest a
    flat copy carries the links and the text for screen readers. */
 const SEGS = 9;
+const POCKET_SEGS = 6;
 const BEND = 15; // degrees the free edge leads the spine at mid-turn
 const clampDeg = (d: number) => Math.min(180, Math.max(0, d));
-const segAngle = (f: number, i: number) => clampDeg(180 * f + BEND * Math.sin(Math.PI * clamp01(f)) * ((2 * i) / (SEGS - 1) - 1));
+const segAngle = (f: number, i: number, segs: number) => clampDeg(180 * f + BEND * Math.sin(Math.PI * clamp01(f)) * ((2 * i) / (segs - 1) - 1));
+const midTurn = (v: number) => v > 0.001 && v < 0.999;
 
-function Strip({ i, f, front, back }: { i: number; f: MotionValue<number>; front: React.ReactNode; back: React.ReactNode }) {
-  const rotateY = useTransform(f, (v) => -(segAngle(v, i) - (i ? segAngle(v, i - 1) : 0)));
-  const shade = useTransform(f, (v) => Math.abs(Math.sin((segAngle(v, i) * Math.PI) / 180)) * 0.3);
+function Strip({ i, f, front, back, segs = SEGS }: { i: number; f: MotionValue<number>; front: React.ReactNode; back: React.ReactNode; segs?: number }) {
+  const rotateY = useTransform(f, (v) => -(segAngle(v, i, segs) - (i ? segAngle(v, i - 1, segs) : 0)));
+  const shade = useTransform(f, (v) => Math.abs(Math.sin((segAngle(v, i, segs) * Math.PI) / 180)) * 0.3);
   return (
     <motion.div className={i ? "strip strip-nested" : "strip"} style={{ rotateY }}>
       <div className="strip-face">
@@ -243,10 +228,10 @@ function Strip({ i, f, front, back }: { i: number; f: MotionValue<number>; front
         <motion.i className="leaf-shade" style={{ opacity: shade }} />
       </div>
       <div className="strip-face strip-back">
-        <div className="strip-content" style={{ left: `${-(SEGS - 1 - i) * 100}%` }}>{back}</div>
+        <div className="strip-content" style={{ left: `${-(segs - 1 - i) * 100}%` }}>{back}</div>
         <motion.i className="leaf-shade" style={{ opacity: shade }} />
       </div>
-      {i < SEGS - 1 && <Strip i={i + 1} f={f} front={front} back={back} />}
+      {i < segs - 1 && <Strip i={i + 1} f={f} front={front} back={back} segs={segs} />}
     </motion.div>
   );
 }
@@ -254,7 +239,7 @@ function Strip({ i, f, front, back }: { i: number; f: MotionValue<number>; front
 function Leaf({ k, progress }: { k: number; progress: MotionValue<number> }) {
   const f = useTransform(progress, (v) => (k < N - 1 ? clamp01(v * (N - 1) - k) : 0));
   const [turning, setTurning] = useState(false);
-  useMotionValueEvent(f, "change", (v) => setTurning(v > 0.001 && v < 0.999));
+  useMotionValueEvent(f, "change", (v) => setTurning(midTurn(v)));
   const zIndex = useTransform(f, (v) => (v > 0.5 ? 10 + k : 10 + N - k));
   const flatTurn = useTransform(f, (v) => (v > 0.5 ? -180 : 0));
   const next = PROJECTS[k + 1];
@@ -282,94 +267,8 @@ function WorkPinned({ section: ref }: { section: React.RefObject<HTMLElement | n
     setActive(Math.min(N - 1, Math.max(0, Math.round(v * (N - 1)))));
   });
 
-  /* The book takes over the wheel while it is pinned: one gesture, one page, never a half-turned page.
-     It lets go at either end so the page scrolls on, and it settles any stray scroll (a dragged scrollbar) onto a whole page. */
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const off = window.matchMedia("(max-width: 980px), (prefers-reduced-motion: reduce)");
-    const geom = () => ({ top: el.getBoundingClientRect().top + window.scrollY, span: el.offsetHeight - window.innerHeight });
-    const place = (i: number, g: { top: number; span: number }) => g.top + (g.span * i) / (N - 1);
-    const pageAt = (y: number, g: { top: number; span: number }) => ((y - g.top) / g.span) * (N - 1);
-    const inside = (y: number, g: { top: number; span: number }) => y >= g.top - 1 && y <= g.top + g.span + 1;
-    const flipTo = (i: number, g: { top: number; span: number }) => glide(window.scrollY, place(i, g), FLIP_MS);
-    const step = (s: number, d: number) => (d > 0 ? Math.floor(s + 0.001) + 1 : Math.ceil(s - 0.001) - 1);
-
-    let lastT = 0;
-    let prevAbs = 0;
-    const onWheel = (e: WheelEvent) => {
-      if (off.matches || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      const dy = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? window.innerHeight : 1);
-      if (!dy) return;
-      const d = dy > 0 ? 1 : -1;
-      const abs = Math.abs(dy);
-      const now = performance.now();
-      // a new gesture: after a pause, or a wheel notch that is not just a trackpad coasting to a stop
-      const fresh = now - lastT > 110 || (abs >= 40 && abs >= prevAbs);
-      lastT = now;
-      prevAbs = abs;
-      const g = geom();
-      const y = window.scrollY;
-      if (busy) { e.preventDefault(); return; }
-      if (inside(y, g)) {
-        const target = step(pageAt(y, g), d);
-        if (target < 0 || target > N - 1) return; // past the first or last page: scroll on
-        e.preventDefault();
-        if (fresh) flipTo(target, g);
-        return;
-      }
-      // arriving: stop at the first (or last) page instead of sailing past it
-      if (d > 0 && y < g.top && y + dy > g.top) { e.preventDefault(); glide(y, g.top, 360); }
-      else if (d < 0 && y > g.top + g.span && y + dy < g.top + g.span) { e.preventDefault(); glide(y, g.top + g.span, 360); }
-    };
-
-    const onKey = (e: KeyboardEvent) => {
-      if (off.matches || e.ctrlKey || e.metaKey || e.altKey) return;
-      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select, button, a, [contenteditable]")) return;
-      const d = e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && !e.shiftKey) ? 1
-        : e.key === "ArrowUp" || e.key === "PageUp" || (e.key === " " && e.shiftKey) ? -1 : 0;
-      if (!d) return;
-      const g = geom();
-      const y = window.scrollY;
-      if (!inside(y, g)) return;
-      const target = step(pageAt(y, g), d);
-      if (target < 0 || target > N - 1) return;
-      e.preventDefault();
-      if (!busy) flipTo(target, g);
-    };
-
-    let idle = 0;
-    const onScroll = () => {
-      window.clearTimeout(idle);
-      idle = window.setTimeout(() => {
-        if (busy || off.matches) return;
-        const g = geom();
-        const y = window.scrollY;
-        if (y < g.top || y > g.top + g.span) return;
-        const s = pageAt(y, g);
-        if (Math.abs(s - Math.round(s)) > 0.003) glide(y, place(Math.round(s), g), 460);
-      }, 180);
-    };
-
-    window.addEventListener("wheel", onWheel, { passive: false });
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", onScroll);
-      window.clearTimeout(idle);
-    };
-  }, [ref]);
-
-  /* teleport: riffle through the pages to any project in well under a second */
-  const teleport = (i: number) => {
-    const el = ref.current;
-    if (!el || busy) return;
-    const top = el.getBoundingClientRect().top + window.scrollY;
-    const span = el.offsetHeight - window.innerHeight;
-    glide(window.scrollY, top + span * (i / (N - 1)), Math.min(900, 320 + 90 * Math.abs(i - active)));
-  };
+  usePaging(ref, N, FLIP_MS);
+  const teleport = (i: number) => turnTo(ref.current, i, N, active);
 
   return (
       <div className="work-sticky">
@@ -408,18 +307,125 @@ function WorkPinned({ section: ref }: { section: React.RefObject<HTMLElement | n
   );
 }
 
+/* ── on a narrow screen: one page at a time, bound on the left, turned by a swipe ── */
+function PocketPage({ p, k, flow, onFlow }: { p: Project; k: number; flow: boolean; onFlow?: () => void }) {
+  return (
+    <div className="page pocket-page">
+      <h3 className="display pk-title">{p.title}</h3>
+      <p className="pk-cat">{p.category}</p>
+      <p className="pk-who">{isSolo(p) ? "Solo build" : "Team · Appiness Interactive"}</p>
+      {flow && p.flow ? (
+        <ol className="page-flow">
+          {p.flow.map((n, i) => (
+            <li key={n.label}>
+              <span className="tabular">{i + 1}</span>
+              <b>{n.label}</b>
+              <small>{n.note}</small>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <>
+          <p className="pk-summary">{p.summary}</p>
+          {p.image && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="pk-shot" src={p.image} alt={`${p.title} screenshot`} />
+          )}
+          <Rows p={p} />
+          <ul className="page-stack" aria-label="Built with">
+            {p.stack.slice(0, 5).map((x) => <li key={x}>{x}</li>)}
+          </ul>
+        </>
+      )}
+      <div className="pk-foot">
+        {p.url && (
+          <a className="btn btn-citrus" href={p.url} target="_blank" rel="noopener noreferrer">
+            Visit live <ArrowIcon />
+          </a>
+        )}
+        {p.flow?.length ? (
+          <button type="button" className="pk-flow" aria-pressed={flow} onClick={onFlow}>{flow ? "Overview" : "How it works"}</button>
+        ) : null}
+        <span className="page-num tabular" aria-hidden="true">{k + 1} / {N}</span>
+      </div>
+    </div>
+  );
+}
+
+function PocketLeaf({ k, progress, current, flow, onFlow }: { k: number; progress: MotionValue<number>; current: boolean; flow: boolean; onFlow: () => void }) {
+  const f = useTransform(progress, (v) => (k < N - 1 ? clamp01(v * (N - 1) - k) : 0));
+  const [state, setState] = useState(() => (midTurn(f.get()) ? "turning" : f.get() >= 0.999 ? "turned" : "flat"));
+  useMotionValueEvent(f, "change", (v) => setState(midTurn(v) ? "turning" : v >= 0.999 ? "turned" : "flat"));
+  const p = PROJECTS[k];
+  return (
+    <>
+      <div className="leaf" style={{ zIndex: N - k, visibility: state === "flat" ? "visible" : "hidden" }} inert={!current}>
+        <PocketPage p={p} k={k} flow={flow} onFlow={onFlow} />
+      </div>
+      {state === "turning" && (
+        <div className="leaf leaf-curl" style={{ zIndex: N - k, "--segs": POCKET_SEGS } as React.CSSProperties} aria-hidden="true" inert>
+          <Strip i={0} f={f} segs={POCKET_SEGS} front={<PocketPage p={p} k={k} flow={flow} />} back={<div className="page pocket-back" />} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function PocketBook({ section }: { section: React.RefObject<HTMLElement | null> }) {
+  const { scrollYProgress } = useScroll({ target: section, offset: ["start start", "end end"] });
+  const [active, setActive] = useState(0);
+  const [flowAt, setFlowAt] = useState<number | null>(null);
+  const index = useRef<HTMLElement>(null);
+  useMotionValueEvent(scrollYProgress, "change", (v) => {
+    const i = Math.min(N - 1, Math.max(0, Math.round(v * (N - 1))));
+    if (i !== active) { setActive(i); setFlowAt(null); }
+  });
+  usePaging(section, N, POCKET_MS);
+
+  // keep the current project's name in view in the contents strip
+  useEffect(() => {
+    const nav = index.current;
+    const b = nav?.children[active] as HTMLElement | undefined;
+    if (nav && b) nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
+  }, [active]);
+
+  return (
+    <div className="work-sticky pocket">
+      <h2 className="display section-title">Selected <em className="accent">work</em></h2>
+      <nav ref={index} className="pk-index" aria-label="All projects" data-hscroll>
+        {PROJECTS.map((p, i) => (
+          <button key={p.title} type="button" className={i === active ? "on" : undefined} aria-current={i === active} onClick={() => turnTo(section.current, i, N, active)}>
+            {p.title}
+          </button>
+        ))}
+      </nav>
+      <div className="pk-book" role="group" aria-label={`Project book, open at ${PROJECTS[active].title}`}>
+        {PROJECTS.map((p, k) =>
+          Math.abs(k - active) > 1 ? null : (
+            <PocketLeaf key={p.title} k={k} progress={scrollYProgress} current={k === active} flow={flowAt === k} onFlow={() => setFlowAt(flowAt === k ? null : k)} />
+          ),
+        )}
+      </div>
+      <p className="pk-hint"><ArrowIcon dir="n" /> Swipe to turn the page</p>
+    </div>
+  );
+}
+
 export function Work() {
   const ref = useRef<HTMLElement>(null);
-  const pinned = usePinned("(max-width: 980px), (prefers-reduced-motion: reduce)");
+  const pinned = usePinned(STACK);
+  const wide = usePinned("(max-width: 980px)");
   return (
     <section ref={ref} className="work" id="work" style={{ height: `${(N - 1) * SLOT + 100}vh` }}>
-      {pinned ? (
-        <WorkPinned section={ref} />
-      ) : (
-        /* small screens and reduced motion: every project, stacked */
+      {!pinned ? (
+        /* reduced motion and very short screens: every project, stacked */
         <div className="work-stack">
           {PROJECTS.map((p) => <Panel key={p.title} p={p} />)}
         </div>
+      ) : wide ? (
+        <WorkPinned section={ref} />
+      ) : (
+        <PocketBook section={ref} />
       )}
     </section>
   );

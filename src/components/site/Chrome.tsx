@@ -4,6 +4,11 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { motion } from "framer-motion";
 import { CONTACT } from "@/data/portfolio";
 
+/* When pinned sequences are replaced by plain stacked content. Keep in step with the same query in globals.css. */
+export const STACK = "(prefers-reduced-motion: reduce), (max-height: 519px)";
+/* Touch screens and narrow windows: the phone arrangement. */
+export const COMPACT = "(max-width: 860px), (pointer: coarse)";
+
 /* True once we are in the browser on a screen that gets the pinned, scroll-driven version of a section.
    The server and phones render only the stacked version, so they never pay for the other one. */
 export function usePinned(offQuery: string) {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { motion, useMotionValueEvent, useScroll, useTransform, useReducedMotion, AnimatePresence, type MotionValue } from "framer-motion";
 import { DeskScene, PlaneShape } from "@/components/Illustrations";
 import { CERTIFICATIONS, CONTACT, JOURNEY, SKILL_GROUPS } from "@/data/portfolio";
-import { Arch, ArrowIcon, Icon, usePinned } from "./Chrome";
+import { Arch, ArrowIcon, Icon, STACK, usePinned } from "./Chrome";
 
 /* ── the journey's flight: a hand-drawn, uneven route with a loop; the plane flies it as you scroll ── */
 const ROUTE = "M6 62 C 40 72, 62 30, 98 44 C 130 56, 142 80, 172 64 C 202 48, 200 14, 176 14 C 152 14, 154 50, 186 52 C 222 54, 238 22, 270 30 C 298 37, 312 60, 344 42";
@@ -87,7 +87,7 @@ function JourneyPinned({ section: ref }: { section: React.RefObject<HTMLElement 
 
 export function Journey() {
   const ref = useRef<HTMLElement>(null);
-  const pinned = usePinned("(max-width: 860px), (prefers-reduced-motion: reduce)");
+  const pinned = usePinned(`(max-width: 860px), ${STACK}`);
   return (
     <section ref={ref} className="journey" id="journey" style={{ height: `${MILESTONES.length * 55 + 60}vh` }}>
       {pinned ? (

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useMotionValueEvent, useScroll, useSpring, useTransform, AnimatePresence, useReducedMotion } from "framer-motion";
 import { HeroFlight, ReasonArt, type ReasonObject } from "@/components/Illustrations";
-import { Arch, ArrowIcon, usePinned } from "./Chrome";
+import { Arch, ArrowIcon, COMPACT, STACK, usePinned } from "./Chrome";
+import { turnTo, usePaging } from "./paging";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -222,9 +223,13 @@ function WhyPinned({ section: ref }: { section: React.RefObject<HTMLElement | nu
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const [active, setActive] = useState(0);
+  // on a phone each swipe moves one reason; with a mouse the reasons follow the scroll
+  const compact = !usePinned(COMPACT);
   useMotionValueEvent(scrollYProgress, "change", (v) => {
-    setActive(Math.min(REASONS.length - 1, Math.max(0, Math.floor(v * REASONS.length))));
+    const n = REASONS.length;
+    setActive(Math.min(n - 1, Math.max(0, compact ? Math.round(v * (n - 1)) : Math.floor(v * n))));
   });
+  usePaging(ref, REASONS.length, 650, COMPACT);
   const fill = useTransform(scrollYProgress, [0, 1], ["0%", "100%"]);
   const ghostX = useTransform(scrollYProgress, [0, 1], ["10%", "-10%"]);
 
@@ -242,6 +247,7 @@ function WhyPinned({ section: ref }: { section: React.RefObject<HTMLElement | nu
   const jump = (i: number) => {
     const el = ref.current;
     if (!el) return;
+    if (compact) { turnTo(el, i, REASONS.length, active); return; }
     const top = el.getBoundingClientRect().top + window.scrollY;
     const span = el.offsetHeight - window.innerHeight;
     window.scrollTo({ top: top + span * ((i + 0.5) / REASONS.length), behavior: "smooth" });
@@ -318,13 +324,13 @@ function WhyPinned({ section: ref }: { section: React.RefObject<HTMLElement | nu
 
 export function WhyHire() {
   const ref = useRef<HTMLElement>(null);
-  const pinned = usePinned("(max-width: 860px), (prefers-reduced-motion: reduce)");
+  const pinned = usePinned(STACK);
   return (
     <section ref={ref} className="why" id="why" style={{ height: `${REASONS.length * 85 + 15}vh` }}>
       {pinned ? (
         <WhyPinned section={ref} />
       ) : (
-        /* small screens and reduced motion: every reason in order */
+        /* reduced motion and very short screens: every reason in order */
         <div className="why-list">
           {REASONS.map((x) => (
             <div className="why-item" key={x.title}>
