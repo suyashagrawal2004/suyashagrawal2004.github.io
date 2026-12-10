@@ -6,7 +6,7 @@ import { usePinned } from "./Chrome";
 /* One laptop for the whole page, and it moves as little as possible:
    it starts on the opening screen, glides up beside the name as you scroll, and stays there showing what is on screen.
    At "the short version" it grows out of that corner, a block marked SA swings across its screen wiping one fact
-   into the next, and it folds back. While it is open, pressing it shuts the lid and pressing again opens it.
+   into the next, and it folds back. Pressing it, at any size, shuts the lid; pressing again opens it.
    Every position is a function of the scroll, eased only enough to hide wheel steps: no springs, no wandering. */
 
 const FACTS = [
@@ -75,6 +75,7 @@ function Laptop() {
     const bob = stage.querySelector<HTMLElement>(".lt-block")!;
     const hit = el.querySelector<HTMLButtonElement>(".lt-hit")!;
     let shut = false;
+    let wasBig = false;
     let swinging = 0;
     let clock = 0; // ms of swing; stands still while the lid is shut
     let before = -1;
@@ -135,8 +136,10 @@ function Laptop() {
       const narrow = W <= 860;
 
       // the open laptop: as large as the screen comfortably allows
-      const openW = narrow ? Math.min((W - 24) / 1.14, 520) : Math.min(960, W * 0.72, (H - 230) / 0.6);
-      const openR = narrow ? Math.min((H - 230) / openW, 1.3) : 0.6;
+      // never let these reach zero, even in a very short window
+      const room = Math.max(180, H - 230);
+      const openW = narrow ? Math.min((W - 24) / 1.14, 520) : Math.min(960, W * 0.72, room / 0.6);
+      const openR = narrow ? Math.max(0.62, Math.min(room / openW, 1.3)) : 0.6;
       if (Math.abs(openW - stageW) > 0.5) {
         stageW = openW;
         el.style.setProperty("--w", `${openW}px`);
@@ -170,8 +173,9 @@ function Laptop() {
         const closing = (short.bottom - H * 0.5) / (H * 0.5);
         e = smooth(Math.min(opening, closing));
       }
-      el.classList.toggle("live", e > 0.85 && !typing); // only the open laptop can be pressed
-      if (shut && e < 0.7) setShut(false);
+      el.classList.toggle("big", e > 0.85); // full size: show how to use it
+      if (e > 0.05 && !wasBig) setShut(false); // never arrive at the facts with the lid down
+      wasBig = e > 0.05;
       if (e > 0.05 && !swinging) {
         before = -1;
         swinging = requestAnimationFrame(swing);
@@ -200,10 +204,12 @@ function Laptop() {
     };
 
     const frame = (t: number) => {
+      // some tools and previews shrink the page to a pixel for a moment: nothing sensible can be sized from that
+      if (window.innerWidth < 200) { raf = 0; return; }
       const goal = aim();
       const k = now && last ? 1 - Math.exp(-(t - last) / 80) : 1;
       last = t;
-      const from = now ?? goal;
+      const from = now && Number.isFinite(now.w) ? now : goal;
       now = {
         x: mix(from.x, goal.x, k),
         y: mix(from.y, goal.y, k),
@@ -216,6 +222,12 @@ function Laptop() {
       el.style.transform = `translate(${now.x - (stageW * s) / 2}px, ${now.y - (stageW * now.r * s) / 2}px) scale(${s})`;
       el.style.height = `${stageW * now.r}px`;
       el.style.opacity = String(now.o);
+      el.classList.toggle("live", now.o > 0.5); // can be pressed whenever it can be seen
+      // how tall the shut lid appears (tipped 94 degrees, seen from the same distance as in the CSS), so the base meets it
+      const h = stageW * now.r;
+      const far = stageW * 14;
+      el.style.setProperty("--s", String(s));
+      el.style.setProperty("--slab", `${(0.5698 * h * far) / (far - 0.9976 * h) - 0.5 * h}px`);
       el.style.setProperty("--label", String(clamp01(1 - now.e * 2.6)));
       el.style.setProperty("--facts", String(clamp01((now.e - 0.5) / 0.4)));
       const settled = Math.abs(goal.x - now.x) < 0.3 && Math.abs(goal.y - now.y) < 0.3 && Math.abs(goal.w - now.w) < 0.3 && Math.abs(goal.e - now.e) < 0.002 && Math.abs(goal.o - now.o) < 0.01;
