@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { motion, useMotionValueEvent, useScroll, useTransform, useReducedMotion, AnimatePresence, type MotionValue } from "framer-motion";
+import { motion, useMotionValueEvent, useScroll, useTransform, AnimatePresence, type MotionValue } from "framer-motion";
 import { DeskScene, PlaneShape } from "@/components/Illustrations";
 import { CERTIFICATIONS, CONTACT, JOURNEY, SKILL_GROUPS } from "@/data/portfolio";
-import { Arch, ArrowIcon, Icon, STACK, usePinned } from "./Chrome";
+import { Arch, ArrowIcon, Icon, STACK, usePinned, useStill } from "./Chrome";
 
 /* ── the journey's flight: a hand-drawn, uneven route with a loop; the plane flies it as you scroll ── */
 const ROUTE = "M6 62 C 40 72, 62 30, 98 44 C 130 56, 142 80, 172 64 C 202 48, 200 14, 176 14 C 152 14, 154 50, 186 52 C 222 54, 238 22, 270 30 C 298 37, 312 60, 344 42";
@@ -43,7 +43,7 @@ const travelled = (v: number) => Math.min(1, Math.max(0, (v - 0.12) / 0.76));
 
 function JourneyPinned({ section: ref }: { section: React.RefObject<HTMLElement | null> }) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const x = useTransform(scrollYProgress, (v) => {
     const track = trackRef.current;

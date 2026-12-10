@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { animate, motion, useMotionValue, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
 import { PROJECTS, type Project } from "@/data/portfolio";
 import { ArrowIcon, STACK, usePinned } from "./Chrome";
-import { turnTo, usePaging } from "./paging";
+import { isGliding, usePaging } from "./paging";
 
 function isSolo(p: Project) {
   return !p.context?.startsWith("Team");
@@ -130,8 +130,9 @@ function Panel({ p }: { p: Project }) {
   );
 }
 
-/* ── selected work as a book: every scroll turns exactly one page ── */
+/* ── selected work as a book. Scrolling turns only the first TOP pages; the rest open by name, drag, swipe or arrow keys ── */
 const N = PROJECTS.length;
+const TOP = 3;
 const SLOT = 62;      // vh of scroll the section reserves per page
 const FLIP_MS = 820;  // a whole page, lifted, carried over and laid down
 const POCKET_MS = 700; // the same on a phone
@@ -236,9 +237,9 @@ function Strip({ i, f, front, back, segs = SEGS }: { i: number; f: MotionValue<n
   );
 }
 
-function Leaf({ k, progress }: { k: number; progress: MotionValue<number> }) {
-  const f = useTransform(progress, (v) => (k < N - 1 ? clamp01(v * (N - 1) - k) : 0));
-  const [turning, setTurning] = useState(false);
+function Leaf({ k, pos }: { k: number; pos: MotionValue<number> }) {
+  const f = useTransform(pos, (v) => (k < N - 1 ? clamp01(v - k) : 0));
+  const [turning, setTurning] = useState(() => midTurn(f.get()));
   useMotionValueEvent(f, "change", (v) => setTurning(midTurn(v)));
   const zIndex = useTransform(f, (v) => (v > 0.5 ? 10 + k : 10 + N - k));
   const flatTurn = useTransform(f, (v) => (v > 0.5 ? -180 : 0));
@@ -260,49 +261,159 @@ function Leaf({ k, progress }: { k: number; progress: MotionValue<number> }) {
   );
 }
 
-function WorkPinned({ section: ref }: { section: React.RefObject<HTMLElement | null> }) {
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const [active, setActive] = useState(0);
+/* Which page the book is open at, and where it is between pages (pos), for both book layouts. */
+function useBook(section: React.RefObject<HTMLElement | null>, flipMs: number) {
+  const [page, setPage] = useState(0);
+  const pos = useMotionValue(0);
+  const step = useRef(0); // the scroll step last acted on
+  const { scrollYProgress } = useScroll({ target: section, offset: ["start start", "end end"] });
+
+  const show = (i: number) => {
+    const to = Math.min(N - 1, Math.max(0, i));
+    setPage(to);
+    const far = Math.abs(to - pos.get());
+    animate(pos, to, { duration: Math.min(1, flipMs / 1000 + 0.07 * Math.max(0, far - 1)) * Math.max(0.35, Math.min(1, far)), ease: [0.65, 0, 0.35, 1] });
+  };
+
+  const onStep = (i: number) => { step.current = i; show(i); };
+  usePaging(section, TOP, flipMs, "all", { sideways: false, onStep });
+  // a link, the scrollbar or anything else that moves the page without paging
   useMotionValueEvent(scrollYProgress, "change", (v) => {
-    setActive(Math.min(N - 1, Math.max(0, Math.round(v * (N - 1)))));
+    if (isGliding()) return;
+    const s = Math.min(TOP - 1, Math.max(0, Math.round(v * (TOP - 1))));
+    if (s !== step.current) onStep(s);
   });
 
-  usePaging(ref, N, FLIP_MS);
-  const teleport = (i: number) => turnTo(ref.current, i, N, active);
+  /* Open any page by hand. The scroll position is moved underneath (the book is pinned, so nothing shifts),
+     so that scrolling on from an extra project leaves the section instead of paging back through the book. */
+  const open = (i: number) => {
+    const to = Math.min(N - 1, Math.max(0, i));
+    show(to);
+    const el = section.current;
+    if (!el || isGliding()) return;
+    const r = el.getBoundingClientRect();
+    if (r.top > 2 || r.bottom < window.innerHeight - 2) return;
+    step.current = Math.min(TOP - 1, to);
+    const root = document.documentElement;
+    root.style.scrollBehavior = "auto";
+    window.scrollTo(0, r.top + window.scrollY + ((el.offsetHeight - window.innerHeight) * step.current) / (TOP - 1));
+    root.style.scrollBehavior = "";
+  };
+
+  useEffect(() => {
+    section.current?.setAttribute("data-buddy", PROJECTS[page].title);
+  }, [section, page]);
+
+  // left and right arrow keys, while the book fills the screen
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      const r = section.current?.getBoundingClientRect();
+      if (!r || r.top > 2 || r.bottom < window.innerHeight - 2) return;
+      e.preventDefault();
+      open(page + d);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return { page, pos, open, show };
+}
+
+/* Hold and drag sideways, with a mouse or a finger: the page comes along, and letting go finishes or undoes the turn.
+   Left turns forward, right turns back. `single` is the one-page book, whose turned page is off screen. */
+function useDragTurn(book: ReturnType<typeof useBook>, single: boolean) {
+  const drag = useRef<{ id: number; x: number; y: number; t: number; on: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  const { page, pos, open, show } = book;
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    swallowClick.current = false;
+    if (e.button !== 0 || (e.target as HTMLElement).closest("[data-hscroll], .book-index")) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (e.pointerType === "mouse" && !(e.buttons & 1)) { drag.current = null; return; }
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag.current = null; return; }
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      d.on = true;
+      swallowClick.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      pos.stop();
+    }
+    const reach = Math.min(560, e.currentTarget.clientWidth * (single ? 0.8 : 0.4));
+    const frac = Math.min(0.98, Math.abs(dx) / reach);
+    if (dx < 0) pos.set(page < N - 1 ? page + frac : page);
+    // on the one-page book the returning page only shows past edge-on, so the first pixel starts it there
+    else pos.set(page > 0 ? page - (single ? 0.46 + 0.54 * frac : frac) : page);
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.on) return;
+    const dx = e.clientX - d.x;
+    const quick = Math.abs(dx) / (performance.now() - d.t) > 0.35;
+    const far = Math.abs(dx) > Math.min(110, e.currentTarget.clientWidth * 0.18);
+    if (Math.abs(dx) > 30 && (far || quick)) open(page + (dx < 0 ? 1 : -1));
+    else show(page);
+  };
+  const onPointerCancel = () => {
+    if (drag.current?.on) show(page);
+    drag.current = null;
+  };
+  // a drag that ends over a link must not follow it
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (swallowClick.current) { e.preventDefault(); e.stopPropagation(); swallowClick.current = false; }
+  };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture, onDragStart: (e: React.DragEvent) => e.preventDefault() };
+}
+
+function WorkPinned({ section }: { section: React.RefObject<HTMLElement | null> }) {
+  const book = useBook(section, FLIP_MS);
+  const drag = useDragTurn(book, false);
+  const { page, pos, open } = book;
+
+  const entry = (p: Project, i: number) => (
+    <li key={p.title}>
+      <button type="button" className={i === page ? "on" : undefined} aria-current={i === page} onClick={() => open(i)}>
+        <span className="bi-name">{p.title}</span>
+        <i aria-hidden="true" />
+        <span className="bi-page tabular">{i * 2 + 2}</span>
+        {i < TOP && <small>{isSolo(p) ? "Solo" : "Team"} · {p.category}</small>}
+      </button>
+    </li>
+  );
 
   return (
-      <div className="work-sticky">
+      <div className="work-sticky" {...drag}>
         <div className="work-head">
           <h2 className="display section-title">Selected work, <em className="accent">receipts included.</em></h2>
         </div>
         <div className="book-row">
         <nav className="book-index" aria-label="All projects">
-          <h3 className="book-index-title">Contents</h3>
-          <ol>
-            {PROJECTS.map((p, i) => (
-              <li key={p.title}>
-                <button type="button" className={i === active ? "on" : undefined} aria-current={i === active} onClick={() => teleport(i)}>
-                  <span className="bi-name">{p.title}</span>
-                  <i aria-hidden="true" />
-                  <span className="bi-page tabular">{i * 2 + 2}</span>
-                  <small>{isSolo(p) ? "Solo" : "Team"} · {p.category}</small>
-                </button>
-              </li>
-            ))}
-          </ol>
+          <h3 className="book-index-title">Top three</h3>
+          <ol>{PROJECTS.slice(0, TOP).map(entry)}</ol>
+          <h3 className="book-index-more">More projects</h3>
+          <ol className="book-index-rest">{PROJECTS.slice(TOP).map((p, i) => entry(p, i + TOP))}</ol>
         </nav>
-        <div className="book" role="group" aria-label={`Project book, open at ${PROJECTS[active].title}`}>
+        <div className="book" role="group" aria-label={`Project book, open at ${PROJECTS[page].title}`}>
           <div className="book-cover" aria-hidden="true" />
           <div className="book-base">
             <LeftPage p={PROJECTS[0]} k={0} />
           </div>
           {PROJECTS.map((p, k) => (
-            <Leaf key={p.title} k={k} progress={scrollYProgress} />
+            <Leaf key={p.title} k={k} pos={pos} />
           ))}
           <i className="book-spine" aria-hidden="true" />
         </div>
         </div>
-        <p className="book-hint"><ArrowIcon dir="s" /> Scroll to turn the page, or pick a project from the contents</p>
+        <p className="book-hint"><ArrowIcon dir="s" /> Scroll for the top three. Drag the page sideways, or pick a name, for the rest.</p>
       </div>
   );
 }
@@ -352,8 +463,8 @@ function PocketPage({ p, k, flow, onFlow }: { p: Project; k: number; flow: boole
   );
 }
 
-function PocketLeaf({ k, progress, current, flow, onFlow }: { k: number; progress: MotionValue<number>; current: boolean; flow: boolean; onFlow: () => void }) {
-  const f = useTransform(progress, (v) => (k < N - 1 ? clamp01(v * (N - 1) - k) : 0));
+function PocketLeaf({ k, pos, current, flow, onFlow }: { k: number; pos: MotionValue<number>; current: boolean; flow: boolean; onFlow: () => void }) {
+  const f = useTransform(pos, (v) => (k < N - 1 ? clamp01(v - k) : 0));
   const [state, setState] = useState(() => (midTurn(f.get()) ? "turning" : f.get() >= 0.999 ? "turned" : "flat"));
   useMotionValueEvent(f, "change", (v) => setState(midTurn(v) ? "turning" : v >= 0.999 ? "turned" : "flat"));
   const p = PROJECTS[k];
@@ -372,41 +483,46 @@ function PocketLeaf({ k, progress, current, flow, onFlow }: { k: number; progres
 }
 
 function PocketBook({ section }: { section: React.RefObject<HTMLElement | null> }) {
-  const { scrollYProgress } = useScroll({ target: section, offset: ["start start", "end end"] });
-  const [active, setActive] = useState(0);
+  const book = useBook(section, POCKET_MS);
+  const drag = useDragTurn(book, true);
+  const { page, pos, open } = book;
   const [flowAt, setFlowAt] = useState<number | null>(null);
+  const [passing, setPassing] = useState(0); // the page the turn is passing through
+  useMotionValueEvent(pos, "change", (v) => setPassing(Math.round(v)));
   const index = useRef<HTMLElement>(null);
-  useMotionValueEvent(scrollYProgress, "change", (v) => {
-    const i = Math.min(N - 1, Math.max(0, Math.round(v * (N - 1))));
-    if (i !== active) { setActive(i); setFlowAt(null); }
-  });
-  usePaging(section, N, POCKET_MS);
 
   // keep the current project's name in view in the contents strip
   useEffect(() => {
     const nav = index.current;
-    const b = nav?.children[active] as HTMLElement | undefined;
+    const b = nav?.querySelectorAll("button")[page];
     if (nav && b) nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
-  }, [active]);
+  }, [page]);
+
+  // only the pages near the turn are built
+  const first = Math.min(page, passing) - 1;
+  const last = Math.max(page, passing) + 1;
 
   return (
-    <div className="work-sticky pocket">
+    <div className="work-sticky pocket" {...drag}>
       <h2 className="display section-title">Selected <em className="accent">work</em></h2>
       <nav ref={index} className="pk-index" aria-label="All projects" data-hscroll>
         {PROJECTS.map((p, i) => (
-          <button key={p.title} type="button" className={i === active ? "on" : undefined} aria-current={i === active} onClick={() => turnTo(section.current, i, N, active)}>
-            {p.title}
-          </button>
+          <Fragment key={p.title}>
+            {i === TOP && <span className="pk-more">More</span>}
+            <button type="button" className={i === page ? "on" : undefined} aria-current={i === page} onClick={() => open(i)}>
+              {p.title}
+            </button>
+          </Fragment>
         ))}
       </nav>
-      <div className="pk-book" role="group" aria-label={`Project book, open at ${PROJECTS[active].title}`}>
+      <div className="pk-book" role="group" aria-label={`Project book, open at ${PROJECTS[page].title}`}>
         {PROJECTS.map((p, k) =>
-          Math.abs(k - active) > 1 ? null : (
-            <PocketLeaf key={p.title} k={k} progress={scrollYProgress} current={k === active} flow={flowAt === k} onFlow={() => setFlowAt(flowAt === k ? null : k)} />
+          k < first || k > last ? null : (
+            <PocketLeaf key={p.title} k={k} pos={pos} current={k === page} flow={flowAt === k && k === page} onFlow={() => setFlowAt(flowAt === k ? null : k)} />
           ),
         )}
       </div>
-      <p className="pk-hint"><ArrowIcon dir="n" /> Swipe to turn the page</p>
+      <p className="pk-hint">Swipe left or right to turn.<br />Swipe up to carry on.</p>
     </div>
   );
 }
@@ -415,148 +531,20 @@ export function Work() {
   const ref = useRef<HTMLElement>(null);
   const pinned = usePinned(STACK);
   const wide = usePinned("(max-width: 980px)");
+  const [all, setAll] = useState(false);
   return (
-    <section ref={ref} className="work" id="work" style={{ height: `${(N - 1) * SLOT + 100}vh` }}>
+    <section ref={ref} className="work" id="work" style={{ height: `${(TOP - 1) * SLOT + 100}vh` }}>
       {!pinned ? (
-        /* reduced motion and very short screens: every project, stacked */
+        /* reduced motion and very short screens: stacked, the top three first */
         <div className="work-stack">
-          {PROJECTS.map((p) => <Panel key={p.title} p={p} />)}
+          {PROJECTS.slice(0, all ? N : TOP).map((p) => <Panel key={p.title} p={p} />)}
+          {!all && <button type="button" className="btn btn-citrus work-all" onClick={() => setAll(true)}>Show {N - TOP} more projects</button>}
         </div>
       ) : wide ? (
         <WorkPinned section={ref} />
       ) : (
         <PocketBook section={ref} />
       )}
-    </section>
-  );
-}
-
-/* ── the short version: a hanging block swings across the screen; its string wipes one fact into the next ── */
-const FACTS = [
-  { num: "2", label: "live products I built alone" },
-  { num: "4,556", label: "automated tests across them" },
-  { num: "1,141", label: "commits, every one mine" },
-  { num: "8.52", label: "B.Tech CGPA, VIT-AP University" },
-];
-
-function Fact({ i }: { i: number }) {
-  const f = FACTS[i];
-  return (
-    <p className={`fact display${i % 2 ? " fact-alt" : ""}`} data-fact={i}>
-      <span className="fact-num tabular">{f.num}</span>
-      <span className="fact-label">{f.label}</span>
-    </p>
-  );
-}
-
-/* One layer holds all four facts and shows one of them; the swap is done in the frame loop, with no render in between. */
-function FactLayer({ layerRef }: { layerRef: React.RefObject<HTMLDivElement | null> }) {
-  return (
-    <div className="fact-layer" ref={layerRef} aria-hidden="true">
-      {FACTS.map((_, i) => <Fact key={i} i={i} />)}
-    </div>
-  );
-}
-
-const HALF_MS = 2700; // one pass of the pendulum, edge to edge; it never stops
-
-export function ShortVersion() {
-  const ref = useRef<HTMLElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  const layerA = useRef<HTMLDivElement>(null);
-  const layerB = useRef<HTMLDivElement>(null);
-  const string = useRef<SVGLineElement>(null);
-  const block = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = stage.current;
-    const a = layerA.current;
-    const b = layerB.current;
-    const line = string.current;
-    const bob = block.current;
-    if (!ref.current || !el || !a || !b || !line || !bob) return;
-
-    let raf = 0;
-    let clock = 0;      // ms of swing, advances only while the section is on screen
-    let last = -1;
-    let lastSwing = -1;
-    let W = el.clientWidth;
-    let H = el.clientHeight;
-    const show = (layer: HTMLDivElement, idx: number) => {
-      layer.querySelectorAll<HTMLElement>(".fact").forEach((f, i) => { f.style.display = i === idx ? "grid" : "none"; });
-    };
-
-    const draw = () => {
-      if (!W || !H) return;
-      const px = W / 2;
-      const py = -H;
-      const L = 1.85 * H;
-      const small = W < 700;
-      const hw = (small ? 0.44 : 0.34) * W;
-      const clearText = Math.atan(hw / (1.25 * H)) * 1.08;
-      // the block stays on screen at both ends of the swing, on phones too
-      const thetaMax = Math.min(clearText, Math.asin((W / 2 - (small ? 40 : 90)) / L));
-
-      // a real pendulum: slowest at the ends, fastest through the middle, never held anywhere
-      const swing = Math.floor(clock / HALF_MS);
-      const u = clock / HALF_MS - swing;
-      const dir = swing % 2 === 0 ? 1 : -1;
-      const theta = -dir * thetaMax * Math.cos(Math.PI * u);
-
-      if (swing !== lastSwing) {
-        lastSwing = swing;
-        show(a, swing % FACTS.length);
-        show(b, (swing + 1) % FACTS.length);
-      }
-      const bx = px + L * Math.sin(theta);
-      const by = py + L * Math.cos(theta);
-      const x0 = px + (0 - py) * Math.tan(theta);
-      const x1 = px + (H - py) * Math.tan(theta);
-      const left = `polygon(0px 0px, ${x0}px 0px, ${x1}px ${H}px, 0px ${H}px)`;
-      const right = `polygon(${x0}px 0px, ${W}px 0px, ${W}px ${H}px, ${x1}px ${H}px)`;
-      b.style.clipPath = dir > 0 ? left : right;
-      a.style.clipPath = dir > 0 ? right : left;
-      line.setAttribute("x1", String(px));
-      line.setAttribute("y1", String(py));
-      line.setAttribute("x2", String(bx));
-      line.setAttribute("y2", String(by));
-      bob.style.transform = `translate(${bx}px, ${by}px) rotate(${-theta}rad)`;
-    };
-
-    const tick = (time: number) => {
-      if (last >= 0) clock += Math.min(64, time - last);
-      last = time;
-      draw();
-      raf = requestAnimationFrame(tick);
-    };
-
-    const ro = new ResizeObserver(() => { W = el.clientWidth; H = el.clientHeight; draw(); });
-    ro.observe(el);
-    const io = new IntersectionObserver(([e]) => {
-      cancelAnimationFrame(raf);
-      last = -1;
-      if (e.isIntersecting) raf = requestAnimationFrame(tick);
-    });
-    io.observe(ref.current);
-    draw();
-    return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); };
-  }, []);
-
-  return (
-    <section ref={ref} className="short" aria-labelledby="short-title">
-      <div className="short-sticky" ref={stage}>
-        <h2 id="short-title" className="display short-title">The short <span className="accent accent-light">version</span></h2>
-        <FactLayer layerRef={layerA} />
-        <FactLayer layerRef={layerB} />
-        <svg className="short-string" aria-hidden="true"><line ref={string} stroke="currentColor" strokeWidth="1.5" /></svg>
-        <div className="short-block" ref={block} aria-hidden="true"><span>SA</span></div>
-      </div>
-      {/* the same facts for screen readers, and for reduced motion */}
-      <ul className="short-list">
-        {FACTS.map((f) => (
-          <li key={f.label}><b className="display tabular">{f.num}</b> {f.label}</li>
-        ))}
-      </ul>
     </section>
   );
 }

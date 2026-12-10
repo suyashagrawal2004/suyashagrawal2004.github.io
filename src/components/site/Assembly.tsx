@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { motion, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from "framer-motion";
+import { motion, useMotionValue, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
 import { PlaneShape } from "@/components/Illustrations";
-import { ArrowIcon } from "./Chrome";
+import { ArrowIcon, useStill } from "./Chrome";
 
 /* ── the whole stack: an exploded product that assembles as you scroll, then ships ── */
 
@@ -112,7 +112,7 @@ function Slab({ i, layer, assemble, labelOpacity }: { i: number; layer: Layer; a
 
 export function Assembly() {
   const ref = useRef<HTMLElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const still = useMotionValue(0.3);
   const p = reduce ? still : scrollYProgress;

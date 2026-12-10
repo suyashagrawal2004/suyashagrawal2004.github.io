@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /* Paging for the pinned sections: one wheel gesture, key press or swipe moves exactly one step, never a half step.
    The section is a tall element whose sticky child fills the screen; step i of n sits at i/(n-1) of its scroll span. */
@@ -25,6 +25,9 @@ function glide(from: number, to: number, ms: number) {
   requestAnimationFrame(step);
 }
 
+/** True while paging itself is moving the page. */
+export const isGliding = () => busy;
+
 const geom = (el: HTMLElement) => ({ top: el.getBoundingClientRect().top + window.scrollY, span: el.offsetHeight - window.innerHeight });
 
 /** Riffle to step i, taking a little longer the further away it is. */
@@ -38,8 +41,19 @@ export function turnTo(el: HTMLElement | null, i: number, n: number, from: numbe
  * @param n      number of steps
  * @param flipMs time one step takes
  * @param query  media query under which paging is on ("all" for always)
+ * @param options.sideways  whether left/right swipes also step (off when the caller handles them itself)
+ * @param options.onStep    called as soon as a move to step i starts
  */
-export function usePaging(ref: RefObject<HTMLElement | null>, n: number, flipMs: number, query = "all") {
+export function usePaging(
+  ref: RefObject<HTMLElement | null>,
+  n: number,
+  flipMs: number,
+  query = "all",
+  { sideways: swipeSideways = true, onStep }: { sideways?: boolean; onStep?: (i: number) => void } = {},
+) {
+  const heading = useRef(onStep);
+  useEffect(() => { heading.current = onStep; });
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -55,6 +69,11 @@ export function usePaging(ref: RefObject<HTMLElement | null>, n: number, flipMs:
       if (!inside(y, g)) return null;
       const t = step(pageAt(y, g), d);
       return t < 0 || t > n - 1 ? null : t;
+    };
+
+    const go = (i: number, g: G, ms: number) => {
+      heading.current?.(i);
+      glide(window.scrollY, place(i, g), ms);
     };
 
     let lastT = 0;
@@ -78,12 +97,12 @@ export function usePaging(ref: RefObject<HTMLElement | null>, n: number, flipMs:
         const t = target(d, g);
         if (t === null) return; // past the first or last page: scroll on
         e.preventDefault();
-        if (fresh) glide(y, place(t, g), flipMs);
+        if (fresh) go(t, g, flipMs);
         return;
       }
       // arriving: stop at the first (or last) page instead of sailing past it
-      if (d > 0 && y < g.top && y + dy > g.top) { e.preventDefault(); glide(y, g.top, 360); }
-      else if (d < 0 && y > g.top + g.span && y + dy < g.top + g.span) { e.preventDefault(); glide(y, g.top + g.span, 360); }
+      if (d > 0 && y < g.top && y + dy > g.top) { e.preventDefault(); go(0, g, 360); }
+      else if (d < 0 && y > g.top + g.span && y + dy < g.top + g.span) { e.preventDefault(); go(n - 1, g, 360); }
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -96,7 +115,7 @@ export function usePaging(ref: RefObject<HTMLElement | null>, n: number, flipMs:
       const t = target(d, g);
       if (t === null) return;
       e.preventDefault();
-      if (!busy) glide(window.scrollY, place(t, g), flipMs);
+      if (!busy) go(t, g, flipMs);
     };
 
     /* touch: a swipe up or left turns forward, down or right turns back */
@@ -133,12 +152,12 @@ export function usePaging(ref: RefObject<HTMLElement | null>, n: number, flipMs:
       down = false;
       const dx = e.changedTouches[0].clientX - x0;
       const dy = e.changedTouches[0].clientY - y0;
-      const sideways = axis === "x" && !onStrip && el.contains(e.target as Node) && Math.abs(dx) > 45;
+      const sideways = swipeSideways && axis === "x" && !onStrip && el.contains(e.target as Node) && Math.abs(dx) > 45;
       const upDown = axis === "y" && claimed && Math.abs(dy) > 28;
       if (on.matches && !busy && (sideways || upDown)) {
         const g = geom(el);
         const t = target((sideways ? dx : dy) < 0 ? 1 : -1, g);
-        if (t !== null) glide(window.scrollY, place(t, g), flipMs);
+        if (t !== null) go(t, g, flipMs);
       }
       settle();
     };
@@ -159,10 +178,10 @@ export function usePaging(ref: RefObject<HTMLElement | null>, n: number, flipMs:
         // a flick from outside arrives at the first (or last) page rather than somewhere in the middle
         const arriving = flicked;
         flicked = false;
-        if (arriving && from < g.top - 2) { glide(y, g.top, 420); return; }
-        if (arriving && from > g.top + g.span + 2) { glide(y, g.top + g.span, 420); return; }
+        if (arriving && from < g.top - 2) { go(0, g, 420); return; }
+        if (arriving && from > g.top + g.span + 2) { go(n - 1, g, 420); return; }
         const s = pageAt(y, g);
-        if (Math.abs(s - Math.round(s)) > 0.003) glide(y, place(Math.round(s), g), 460);
+        if (Math.abs(s - Math.round(s)) > 0.003) go(Math.round(s), g, 460);
       }, 180);
     };
 
@@ -183,5 +202,5 @@ export function usePaging(ref: RefObject<HTMLElement | null>, n: number, flipMs:
       window.removeEventListener("touchcancel", onEnd);
       window.clearTimeout(idle);
     };
-  }, [ref, n, flipMs, query]);
+  }, [ref, n, flipMs, query, swipeSideways]);
 }

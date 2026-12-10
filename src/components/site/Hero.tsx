@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { animate, motion, useMotionValue, useMotionValueEvent, useScroll, useSpring, useTransform, AnimatePresence, useReducedMotion } from "framer-motion";
+import { animate, motion, useMotionValue, useMotionValueEvent, useScroll, useSpring, useTransform, AnimatePresence } from "framer-motion";
 import { HeroFlight, ReasonArt, type ReasonObject } from "@/components/Illustrations";
-import { Arch, ArrowIcon, COMPACT, STACK, usePinned } from "./Chrome";
+import { Arch, ArrowIcon, COMPACT, STACK, usePinned, useStill } from "./Chrome";
 import { turnTo, usePaging } from "./paging";
 
 const ease = [0.16, 1, 0.3, 1] as const;
@@ -20,7 +20,7 @@ const PROOF = [
 
 export function Hero() {
   const ref = useRef<HTMLElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const sceneY = useTransform(scrollYProgress, [0, 1], [0, -70]);
 
@@ -220,7 +220,7 @@ function Burst() {
 }
 
 function WhyPinned({ section: ref }: { section: React.RefObject<HTMLElement | null> }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const [active, setActive] = useState(0);
   // on a phone each swipe moves one reason; with a mouse the reasons follow the scroll
@@ -230,6 +230,9 @@ function WhyPinned({ section: ref }: { section: React.RefObject<HTMLElement | nu
     setActive(Math.min(n - 1, Math.max(0, compact ? Math.round(v * (n - 1)) : Math.floor(v * n))));
   });
   usePaging(ref, REASONS.length, 650, COMPACT);
+  useEffect(() => {
+    ref.current?.setAttribute("data-buddy", REASONS[active].ghost);
+  }, [ref, active]);
   const fill = useTransform(scrollYProgress, [0, 1], ["0%", "100%"]);
   const ghostX = useTransform(scrollYProgress, [0, 1], ["10%", "-10%"]);
 

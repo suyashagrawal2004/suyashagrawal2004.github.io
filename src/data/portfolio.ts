@@ -476,6 +476,8 @@ export const CONTACT = {
   // Access key from web3forms.com for the address above. It is meant to be public.
   // It decides which inbox the contact form delivers to (set in the Web3Forms dashboard).
   web3formsKey: "ca292789-62fb-422d-8593-cda1576146ef",
+  // The address of the chat relay in worker/ once it is deployed. Empty means typed questions point people to the contact options.
+  chatUrl: "https://suyash-portfolio-chat.suyashagrawal.workers.dev",
   phone: "+91 99810 46888",
   phoneHref: "tel:+919981046888",
   linkedin: "https://www.linkedin.com/in/suyashagrawal2004/",

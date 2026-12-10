@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useReducedMotion } from "framer-motion";
+import { useStill } from "./site/Chrome";
 
 /* Object illustrations, no people: a paper plane is the site's travelling motif
    ("I ship"), and each reason to hire gets one drawn object. One ink, one stroke weight. */
@@ -53,7 +53,7 @@ const FLIGHT = "M330 560 C 230 520, 150 430, 210 340 S 300 200, 350 110";
 const LANDED = "translate(350 110) rotate(-61)";
 
 export function HeroFlight({ className }: { className?: string }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const [throwN, setThrowN] = useState(0);
   const id = useId().replace(/:/g, "");
   /* hold at the launch point for the first 0.4s, then fly */

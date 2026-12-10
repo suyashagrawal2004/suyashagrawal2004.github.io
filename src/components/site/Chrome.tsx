@@ -23,6 +23,19 @@ export function usePinned(offQuery: string) {
   );
 }
 
+/* Has the visitor turned animations off? False on the server and on the first browser render, so the two always match. */
+export function useStill() {
+  return useSyncExternalStore(
+    (notify) => {
+      const m = window.matchMedia("(prefers-reduced-motion: reduce)");
+      m.addEventListener("change", notify);
+      return () => m.removeEventListener("change", notify);
+    },
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+}
+
 /* ── drawn icons: one stroke family, no glyphs ── */
 export function ArrowIcon({ dir = "ne", className = "icon" }: { dir?: "ne" | "e" | "s" | "n"; className?: string }) {
   const d = { ne: "M7 17 17 7M9 7h8v8", e: "M5 12h14M13 6l6 6-6 6", s: "M12 5v14M6 13l6 6 6-6", n: "M12 19V5M6 11l6-6 6 6" }[dir];

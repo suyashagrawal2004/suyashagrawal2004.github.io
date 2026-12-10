@@ -31,7 +31,7 @@ Suyash ships production AI products end to end, alone. Two of his products are l
 
 - Must stay a free static site: Next.js 16 static export (`output: 'export'`) deployed to GitHub Pages via `.github/workflows/nextjs.yml`. No server, API routes or paid hosting.
 - Site content lives in `src/data/portfolio.ts` (projects, skills); the page is `src/app/page.tsx`.
-- Not binding (the redesign may keep, rework or drop them): the Gemini-powered "Ask about Suyash" chat assistant (`src/components/ChatWidget.tsx`, client-side key `NEXT_PUBLIC_GEMINI_API_KEY`), and the three-theme switcher.
+- Not binding (the redesign may keep, rework or drop them): the "Ask about Suyash" chat assistant (`src/components/ChatWidget.tsx`: ready-made answers, plus a Gemini relay in `worker/` for typed questions), and the three-theme switcher.
 - `docs/archive/portfolio-v1/` is a keepsake of the previous design (v1). It is not design authority: never read it, reference it, or reuse anything from it when designing.
 - Project attribution rules: EduJobs, ZapFee, Stonks, Music Maestro and MixNMatch are solo builds. Vola, Saha and Smart Physio are team products at Appiness Interactive; only attribute to Suyash the specific contributions listed for them in `portfolio.ts`.
 

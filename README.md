@@ -189,11 +189,8 @@ If you'd like to run this interactive portfolio locally, follow these steps:
    npm install
    ```
 
-3. **Configure Environment Variables:**
-   Create a `.env.local` file in the root directory and add your Gemini API Key:
-   ```env
-   NEXT_PUBLIC_GEMINI_API_KEY=your_gemini_api_key_here
-   ```
+3. **The chat needs no key:**
+   Its common questions have ready-made answers. Typed questions go to a small relay that holds the Gemini key; see [`worker/README.md`](worker/README.md). Never put an AI key in a `NEXT_PUBLIC_` variable: it would be published with the site.
 
 4. **Run the Development Server:**
    ```bash
